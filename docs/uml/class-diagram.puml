@@ -1,0 +1,1207 @@
+@startuml class-diagram
+' FoodCycle — Sınıf diyagramı (Faz 1 tasarımı; Faz 2'de yazılan Entities koduyla güncellendi)
+' Kaynaklar: docs/PROJECT_BASELINE.md §4, §5, §5.1, §6.1, §7, §8 ve docs/DESIGN_DECISIONS.md (DD-xx)
+' "/" ile başlayan alanlar hesaplanır, saklanmaz.
+title FoodCycle — Sınıf Diyagramı
+skinparam classAttributeIconSize 0
+hide empty members
+
+legend top left
+  Adlandırma, tip ve uygulama durumu
+  - Alan adları baseline §5 ve §8 terimlerinin İngilizce karşılığıdır
+    (ör. "son kullanma" -> ExpiryAt, "teslim/bırakma" -> DropOffAt).
+  - int Id ve DateTime tipleri Faz 2 kodunda kullanılan tiplerdir;
+    miktarların decimal olması DD-08 kararıdır.
+  - Kodlanmış tiplerin üyeleri (Faz 2, Entities) gerçek imzalarla
+    gösterilir (DD-29...DD-38). DD-39 üyeleri
+    (AllocationStatus.DeliveryFailed, Allocation.FailDelivery(),
+    Permission.CloseFailedDelivery) Entities'te kodlanmıştır
+    (R-04 / Adım 2); Business ve DataAccess karşılıkları yoktur. {init}: yalnızca oluşturulurken atanır;
+    {readonly}: yalnızca oluşturucuda atanan, salt okunur özellik;
+    {private set}: yalnızca sınıfın kendi metotlarıyla değişir.
+    Dönüş tipi gösterilmeyen metotlar void döndürür.
+  - Kodlanmış tipler: Location, UserRole, Permission, User hiyerarşisi,
+    FoodCategory, StorageCondition, Unit, Donation, DonationItem,
+    FoodProduct hiyerarşisi, ValidationResult, ValidationError,
+    NeedRequest, Priority, NeedRequestStatus, Allocation,
+    AllocationStatus, Delivery, AuditEvent. MatchingEngine,
+    NeedRequest.UnmetQuantity, NeedRequest.OpenCapacity ve kalan
+    enum'lar henüz kodlanmamıştır; tasarım olarak gösterilir.
+  - "Business servisleri" paketleri F3-3 ve F3-4'te kodlanan servis ve
+    görünüm tiplerini gerçek imzalarla gösterir; rapor servisi F3-9'da
+    ReportingService adıyla kodlanmıştır (DD-50); F3-5 süre aşımı ve F3-6 eşleştirme servisleri
+    (MatchingEngine, kurallar) ile F3-7 tahsis ve teslimat servisleri
+    gerçek imzalarla gösterilmiştir. Faz 4 SQLite veri erişim paketi de
+    gösterilmiştir.
+  - Bağış görünüm durumu Entities'te alan veya özellik değildir (DD-23):
+    Business katmanında DonationStatusCalculator hesaplar ve
+    DonationDisplayStatus de Business'ta tanımlıdır (F3-2).
+  - Diyagramdaki paketler mantıksal gruplamadır; C# ad alanlarıyla
+    birebir aynı olmak zorunda değildir (ör. AuditEvent burada "Tahsis
+    ve teslimat" paketindedir, kodda FoodCycle.Entities.Audit
+    ad alanındadır).
+  - Enum üye adları baseline/DD listelerinin karşılığıdır.
+  - DonationDisplayStatus değerleri (Open, InProgress, PartiallyDelivered,
+    Completed, Closed) DD-23 kararındaki adlardır.
+  - IsShelfStable ve saklama koşulu bağışçı beyanıdır; yazılım doğrulamaz,
+    gıda güvenliğini garanti etmez (DD-21).
+endlegend
+
+package "Kullanıcılar" {
+  abstract class User {
+    +Id : int {readonly}
+    +Name : string
+    +Email : string
+    +PasswordHash : string
+    +{abstract} Role : UserRole
+    +IsActive : bool {private set}
+    +CanPerform(permission : Permission) : bool
+    +Activate()
+    +Deactivate()
+    #{abstract} GrantedPermissions : IReadOnlySet<Permission>
+  }
+  note right of User
+    Id: 0 = henüz kaydedilmemiş, pozitif = kalıcı kimlik;
+    oluşturulduktan sonra değişmez (DD-32).
+    Role somut alt sınıftan türetilir, değiştirilemez (DD-32).
+    PasswordHash: parola özeti, salt okunur; düz metin parola
+    değildir. Özetleme (PBKDF2, DD-17) Business'ta PasswordHasher ile yapılır (F3-3a).
+    Name ve Email zorunludur; baştaki/sondaki boşluk temizlenir.
+    Activate/Deactivate yalnızca IsActive'i değiştirir; bunlar
+    yetkilendirme değildir, yetki denetimi Business'tadır (DD-11).
+    CanPerform: aktif hesap + rol izni; sahiplik ve oturum
+    Business katmanında denetlenir (BR-15, DD-09).
+  end note
+
+  abstract class OrganizationUser {
+    +OrganizationName : string
+    +Address : string
+    +Location : Location
+  }
+  note right of OrganizationUser
+    "Kurum bilgisi, adres ve örnek Location" (§5).
+    Location yalnızca burada (DD-10).
+  end note
+
+  class Donor
+  class Recipient
+  class Volunteer
+  class Admin
+  note bottom of Admin
+    Sınırsız yetkili değildir (DD-09).
+    Kurum adına kabul/ret/onay yapmaz (DD-15).
+  end note
+
+  enum UserRole {
+    Donor
+    Recipient
+    Volunteer
+    Admin
+  }
+
+  enum Permission {
+    CreateDonation
+    ViewOwnDonations
+    CreateNeedRequest
+    ViewOwnNeedRequests
+    AcceptProposal
+    RejectProposal
+    ConfirmDelivery
+    ClaimDeliveryTask
+    ReportPickedUp
+    ReportDroppedOff
+    ManageUsers
+    ViewAllRecords
+    ViewStatistics
+    RunMatching
+    CancelAllocation
+    .. DD-39 (kodlandı; yalnızca Admin) ..
+    CloseFailedDelivery
+  }
+  note bottom of Permission
+    Rol matrisi (§4) satırlarından ve DD-01/DD-02'den
+    türetildi; rol eşlemesi DESIGN_DECISIONS DD-09.
+  end note
+}
+
+package "Değer nesneleri" {
+  class Location <<readonly record struct>> {
+    +X : double
+    +Y : double
+    +Location(x : double, y : double)
+    +DistanceTo(other : Location) : double
+  }
+  note right of Location
+    Düzlemsel X/Y mesafesi; ölçü birimi tanımsızdır, gerçek km
+    veya seyahat süresi değildir (DD-10). Değişmezdir; NaN ve
+    sonsuz koordinat reddedilir. Kodda FoodCycle.Entities.ValueObjects
+    ad alanındadır (DD-33).
+  end note
+}
+
+package "Doğrulama" {
+  class ValidationResult {
+    +{static} Success : ValidationResult
+    +ValidationResult(errors : IEnumerable<ValidationError>)
+    +Errors : IReadOnlyList<ValidationError>
+    +IsValid : bool
+  }
+  class ValidationError <<readonly record struct>> {
+    +Field : string
+    +Message : string
+  }
+  note right of ValidationResult
+    Hatalar değişmezdir (savunmacı kopya). Field, kalem
+    özelliğinin adıdır (nameof); Message Türkçe kullanıcı
+    iletisidir. Hata yoksa sonuç geçerlidir (DD-29).
+  end note
+}
+
+package "Gıda" {
+  abstract class FoodProduct {
+    +Category : FoodCategory
+    +{static} For(category : FoodCategory) : FoodProduct
+    +{static} ValidateItem(item : DonationItem, nowUtc : DateTime) : ValidationResult
+    +Validate(item : DonationItem, nowUtc : DateTime) : ValidationResult
+    #{abstract} ValidateStorage(item : DonationItem, errors : ICollection<ValidationError>)
+  }
+  note right of FoodProduct
+    Validate sabit bir şablon metottur (override edilmez):
+    önce ortak kurallar (FR-06, DD-30), sonra ValidateStorage.
+    ValidateStorage kategoriye özgü saklama kuralıdır ve alt
+    sınıflarda polimorfik olarak uygulanır (DD-29).
+    ValidateItem: kalemin kategorisine göre doğru alt sınıfı
+    seçer; kategori null ise ortak kurallar çalışır ve kategori
+    eksikliği de hata olarak bildirilir.
+    For: kategori-tip eşlemesi (DD-27); tanımsız kategori reddedilir.
+    Kullanıcı girdisi hataları ValidationResult ile, çağıran kodun
+    hataları (null kalem, UTC olmayan nowUtc, uyumsuz kategori)
+    istisnayla bildirilir. Doğrulama beyanların kendi içinde
+    tutarlılığını denetler; gıda güvenliğini garanti etmez (DD-21).
+    Validate yalnızca DonationItem'ı doğrular; NeedRequest
+    doğrulaması FR-09'dadır (NeedRequest.Validate, DD-35).
+  end note
+
+  class StandardFoodProduct {
+    +{static} Supports(category : FoodCategory) : bool
+    +StandardFoodProduct(category : FoodCategory)
+    #ValidateStorage(item : DonationItem, errors : ICollection<ValidationError>)
+  }
+  class ControlledStorageFoodProduct {
+    +{static} Supports(category : FoodCategory) : bool
+    +ControlledStorageFoodProduct(category : FoodCategory)
+    #ValidateStorage(item : DonationItem, errors : ICollection<ValidationError>)
+  }
+  note "DD-27: beş kategori iki somut tiple temsil edilir.\nStandardFoodProduct: BakeryGoods, FruitVegetable,\nPackagedGoods; ek saklama kısıtı koymaz.\nControlledStorageFoodProduct: DairyProducts, PreparedMeals;\nAmbient yalnızca IsShelfStable = true ise geçerlidir (DD-21).\nSupports eşlemenin tek kaynağıdır; oluşturucu uyumsuz\nkategoriyi ArgumentException ile reddeder." as N_Map
+  StandardFoodProduct .. N_Map
+  ControlledStorageFoodProduct .. N_Map
+
+  enum FoodCategory {
+    BakeryGoods
+    FruitVegetable
+    PackagedGoods
+    DairyProducts
+    PreparedMeals
+  }
+  note bottom of FoodCategory
+    Baseline §3 gıda kapsamı: unlu mamuller,
+    meyve-sebze, paketli ürünler, süt ürünleri,
+    hazırlanmış yemekler.
+    PreparedMeals korunur; sıcak muhafaza gerektiren
+    yemeğin dağıtımı ilk sürümde desteklenmez (DD-25).
+  end note
+
+  enum StorageCondition {
+    Ambient
+    Chilled
+    Frozen
+  }
+  note bottom of StorageCondition
+    Kalem ve talep aynı türü kullanır (DD-07).
+    Uyumluluk: birebir eşitlik (DD-21).
+    Sıcaklık ölçülmez; değer bağışçı beyanıdır.
+  end note
+
+  enum Unit {
+    Adet
+    Kg
+    Paket
+  }
+  note bottom of Unit
+    DD-08: Adet ve Paket için miktar tam sayı;
+    Kg ondalıklı olabilir. Otomatik dönüşüm yok (BR-01).
+  end note
+}
+
+package "Bağış ve ihtiyaç" {
+  class Donation <<sealed>> {
+    +Id : int {init}
+    +DonorId : int {readonly}
+    +CreatedAt : DateTime {readonly}
+    +Items : IReadOnlyList<DonationItem>
+    +Donation(donorId : int, createdAtUtc : DateTime)
+    +AddItem(item : DonationItem)
+    +RemoveItem(item : DonationItem) : bool
+  }
+  note right of Donation
+    DD-34: Id varsayılan 0 (kaydedilmemiş), negatif reddedilir.
+    DonorId pozitif olmalıdır; Donor nesnesi tutulmaz.
+    CreatedAt dışarıdan verilir ve UTC olmalıdır.
+    Taslak bağış sıfır kalem içerebilir. Kalıcı kayıttan önce en az
+    bir kalem ve kalemlerin doğrulanması Business katmanında
+    zorunlu kılınacaktır (henüz uygulanmadı).
+    Items dışarıdan değiştirilemez; kalem taslak alanları
+    değiştirilebilir. AddItem null, aynı referans ve kimlik
+    uyuşmazlığını reddeder: Id = 0 ise yalnızca DonationId = 0,
+    Id > 0 ise yalnızca DonationId = Id. Aynı DonationItem
+    nesnesinin farklı Donation nesnelerinde paylaşılması bu
+    aşamada engellenmez. Donation, FoodProduct.ValidateItem
+    çağırmaz; geçersiz taslak kalem eklenebilir.
+    BR-14 / DD-23: genel durum kalemlerden ve tahsislerden
+    hesaplanır, saklanmaz. Çözümsüz PickedUp tahsisi
+    süresiz InProgress bırakabilir: R-04 (karar DD-39; durum
+    Entities'te kodlandı, F miktarının kalem hesabına girmesi
+    henüz uygulanmadı).
+  end note
+
+  class DonationItem {
+    +Id : int {init}
+    +DonationId : int {init}
+    +Category : FoodCategory?
+    +ProductName : string?
+    +TotalQuantity : decimal
+    +Unit : Unit?
+    +ExpiryAt : DateTime?
+    +DeliveryDeadline : DateTime?
+    +StorageCondition : StorageCondition?
+    +IsShelfStable : bool
+    +PackagingInfo : string?
+    +/AvailableQuantity : decimal
+  }
+  note right of DonationItem
+    Eksik veya hatalı girdiyle taslak olarak oluşturulabilir ve
+    taslak alanları güncellenebilir (DD-31). Seçilmemiş kategori,
+    birim ve saklama koşulu null'dur. Tanımsız enum değeri atanamaz;
+    negatif Id ve DonationId reddedilir (0 = kaydedilmemiş / bağışa
+    bağlanmamış). Ayrı bir doğrulanmışlık durumu yoktur; kalıcı kayıt
+    öncesi doğrulama Business katmanında zorunlu kılınacaktır.
+    Yalnızca FoodCategory taşır; FoodProduct referansı tutmaz (DD-27).
+    Tarihler UTC olmalıdır (DD-30); alan doğrulaması FoodProduct.Validate'tedir.
+    AvailableQuantity henüz kodlanmamıştır; tahsis listelerinden
+    hesaplanacağından Allocation kodlanmış olsa da ertelenmiştir.
+    Zaman kuralı (DD-28): ExpiryAt veya DeliveryDeadline
+    alanlarından en az biri dolu olmalı; yalnızca üretim
+    tarihi yeterli değildir. Dolu alanlar geçmemiş olmalı.
+    IsShelfStable: "raf ömürlü" beyanı (DD-21); yalnızca
+    bağışçı beyanıdır, yazılım doğrulamaz.
+    ProductName girildiği gibi saklanır; karşılaştırma
+    kategori + tr-TR normalize ad ile (DD-22).
+    BR-07 / DD-05: Available = Total
+      - Σ aktif tahsis (Proposed, Accepted, Assigned,
+        PickedUp, AwaitingConfirmation)
+      - Σ Delivered tahsis
+    BR-06: Aktif + Delivered <= Total
+  end note
+
+  class NeedRequest <<sealed>> {
+    +Id : int {init}
+    +RecipientId : int {readonly}
+    +CreatedAt : DateTime {readonly}
+    +Category : FoodCategory?
+    +ProductName : string?
+    +RequestedQuantity : decimal
+    +Unit : Unit?
+    +Priority : Priority?
+    +RequiredBy : DateTime?
+    +AcceptedStorageCondition : StorageCondition?
+    +Status : NeedRequestStatus {private set}
+    +NeedRequest(recipientId : int, createdAtUtc : DateTime)
+    +Validate() : ValidationResult
+    +Close()
+    .. henüz kodlanmadı (BR-08, DD-06) ..
+    +/UnmetQuantity : decimal
+    +/OpenCapacity : decimal
+  }
+  note right of NeedRequest
+    DD-35: düzenlenebilir taslak. Id varsayılan 0; RecipientId
+    pozitif; CreatedAt UTC olmalıdır. Recipient nesnesi tutulmaz.
+    Seçilmemiş kategori, birim, öncelik ve saklama koşulu null'dır.
+    Validate() zorunlu alanları ve miktar-birim kuralını sabit
+    sırayla toplar; RequiredBy boşsa veya UTC değilse alan hatası
+    verir. Geçmiş RequiredBy için kural henüz tanımlı değildir.
+    Close() yalnızca Open -> Closed geçişidir: kapanma koşulunu
+    ve yetkiyi denetlemez, yeniden açma yoktur.
+    DD-18: belirli ürün + kategori; kategori tek başına yetmez
+    (DD-22: kategori + tr-TR normalize ürün adı; normalizasyon
+    ve eşleştirme henüz uygulanmadı).
+    DD-07: kabul edilen saklama koşulu (birebir eşitlik
+    eşleştirmede denetlenecektir).
+    BR-08 / DD-06: Unmet = Talep - Delivered;
+    OpenCapacity = Unmet - Aktif rezervasyon (Allocation ve
+    Delivery ile ertelendi).
+    DD-14: Unmet = 0 olunca teslim onayı transaction'ında
+    Status = Closed (Business katmanı, henüz uygulanmadı).
+  end note
+
+  enum Priority {
+    High
+    Medium
+    Low
+  }
+
+  enum NeedRequestStatus {
+    Open
+    Closed
+  }
+
+  enum DonationDisplayStatus {
+    Open
+    InProgress
+    PartiallyDelivered
+    Completed
+    Closed
+  }
+  note bottom of DonationDisplayStatus
+    Entities'te değil, Business katmanında tanımlıdır; Donation'ın alanı
+    veya özelliği değildir. DonationStatusCalculator hesaplar; saklanmaz
+    (BR-14, DD-23). Koşullar her kalem
+    için kendi birimiyle hesaplanır; Adet/Kg/Paket toplanmaz.
+    1 tüm kalemler tamamlanmış -> Completed;
+    2 en az bir kalem aktif -> InProgress;
+    3 en az bir açık kalem ve en az bir teslimli kalem
+      -> PartiallyDelivered;
+    4 en az bir açık kalem, teslimli kalem yok -> Open;
+    5 aksi -> Closed.
+  end note
+}
+
+package "Tahsis ve teslimat" {
+  class Allocation <<sealed>> {
+    +Id : int {init}
+    +DonationItemId : int {readonly}
+    +NeedRequestId : int {readonly}
+    +Quantity : decimal {readonly}
+    +Status : AllocationStatus {private set}
+    +CreatedAt : DateTime {readonly}
+    +ReservedUntil : DateTime {readonly}
+    +/IsActiveReservation : bool
+    +Allocation(donationItemId : int, needRequestId : int, quantity : decimal, createdAtUtc : DateTime, reservedUntilUtc : DateTime)
+    +Accept()
+    +Assign()
+    +MarkPickedUp()
+    +MarkDroppedOff()
+    +Confirm()
+    +Reject()
+    +Cancel()
+    +Expire()
+    .. DD-39 (kodlandı) ..
+    +FailDelivery()
+  }
+  note right of Allocation
+    DD-36: kullanıcı taslağı değildir; yapısal hata istisna üretir,
+    Validate/ValidationResult yoktur. Id varsayılan 0; kimlikler ve
+    Quantity pozitif ve değişmez; CreatedAt ve ReservedUntil UTC
+    olmalıdır; ReservedUntil ile CreatedAt arasında kural yoktur.
+    Unit tutulmaz (birim uyumu Business'ta). Status yalnızca
+    geçiş metotlarıyla değişir (14 geçiş: allocation-state.puml);
+    geçersiz geçiş InvalidOperationException üretir ve durum
+    korunur. IsActiveReservation yalnızca Status'tan türetilir
+    (Proposed..AwaitingConfirmation, DD-05;
+    DeliveryFailed aktif rezervasyon değildir).
+    Geçiş metotları yalnızca durum makinesini uygular; rol, sahiplik,
+    süre aşımının gerçek hesabı, iptal gerekçesi, Delivery ile
+    koordinasyon, AuditEvent, transaction ve eşzamanlılık
+    Business/DataAccess'tedir
+    ve henüz uygulanmadı. Toplam rezervasyon ve kapasite hesapları
+    ertelendi. Status'u Proposed dışında olan kaydın yeniden
+    kurulması Faz 4'te belirlenecek.
+    ReservedUntil = rezervasyon süresinin sonu (DD-40): CreatedAt +
+    24 saat; Proposed, Accepted ve Assigned için geçerli, kabulde
+    sıfırlanmaz. Süre sabiti, karşılaştırma (nowUtc >= son tarih)
+    ve ReservedUntil > CreatedAt üretimi Business'tadır; bu sınıf
+    yeni alan veya metot gerektirmez. Business uygulaması yok.
+    Süre aşımı ayrı Business işlemiyle işlenir (DD-03, DD-24).
+    R-04 kararı (DD-39): PickedUp/AwaitingConfirmation için
+    Cancel/Expire yoktur; olağan dışı kapatma FailDelivery() ile
+    DeliveryFailed durumuna geçiştir (Entities'te kodlandı).
+    Yalnızca Admin yetkisi, zorunlu gerekçe, AuditEvent ve
+    miktar hesapları Business/DataAccess'te uygulanacaktır;
+    R-04 teknik olarak tamamlanmamıştır.
+  end note
+
+  class Delivery <<sealed>> {
+    +Id : int {init}
+    +AllocationId : int {readonly}
+    +VolunteerId : int? {private set}
+    +AssignedAt : DateTime? {private set}
+    +PickedUpAt : DateTime? {private set}
+    +DropOffAt : DateTime? {private set}
+    +ConfirmedAt : DateTime? {private set}
+    +Delivery(allocationId : int)
+    +AssignVolunteer(volunteerId : int, assignedAtUtc : DateTime)
+    +RecordPickUp(pickedUpAtUtc : DateTime)
+    +RecordDropOff(dropOffAtUtc : DateTime)
+    +RecordConfirmation(confirmedAtUtc : DateTime)
+  }
+  note right of Delivery
+    DD-13: Accepted anında, kabul transaction'ında
+    VolunteerId = null ile oluşur.
+    Açık görev = Accepted tahsise bağlı gönüllüsüz Delivery.
+    Tahsisle çelişen ikinci durum kaynağı tutmaz (§5): Status veya
+    DeliveryStatus yoktur; Allocation.Status tek durum kaynağıdır.
+    DD-37: AllocationId pozitif; Id varsayılan 0. Kodda yalnızca
+    kimlik referansı vardır (Allocation ve Volunteer nesne
+    navigasyonu yok). Gönüllü ataması bir kez yapılır; VolunteerId ve
+    AssignedAt birlikte yazılır. Sıra: atama, teslim alma, bırakma,
+    kurum onayı; ön koşulu sağlamayan veya tekrarlanan işlem
+    InvalidOperationException üretir ve alanlar korunur. Zamanlar
+    UTC olmalıdır ve dışarıdan verilir; zaman değerleri arasında
+    kronolojik kural yoktur. Yeniden atama, sıfırlama ve geri alma
+    yoktur. Delivery, Allocation geçişi yapmaz; koordinasyon, rol,
+    sahiplik, süre, AuditEvent ve transaction Business'tadır ve
+    henüz uygulanmadı. Allocation başına tek Delivery: Faz 4
+    veritabanı kısıtı. İlerlemiş kaydın yeniden kurulması Faz 4.
+    R-04 kararı (DD-39): olağan dışı kapatma
+    Delivery alanlarını değiştirmez; kayıtlı zamanlar silinemez ve
+    ConfirmedAt kurum onayı olmadan doldurulmaz.
+  end note
+
+  enum AllocationStatus {
+    Proposed
+    Accepted
+    Assigned
+    PickedUp
+    AwaitingConfirmation
+    Delivered
+    Rejected
+    Cancelled
+    Expired
+    .. DD-39 (kodlandı) ..
+    DeliveryFailed
+  }
+
+  class AuditEvent <<sealed>> {
+    +Id : int {init}
+    +EntityType : string {readonly}
+    +EntityId : int {readonly}
+    +Action : string {readonly}
+    +ActorId : int {readonly}
+    +Timestamp : DateTime {readonly}
+    +Description : string {readonly}
+    +AuditEvent(entityType : string, entityId : int, action : string, actorId : int, timestampUtc : DateTime, description : string)
+  }
+  note right of AuditEvent
+    DD-16, DD-38; alanlar baseline §8 AuditEvents tablosundan.
+    İptal gerekçesi (DD-02) ve PickedUp sonrası
+    sorun kaydı (DD-04) Description'da tutulur.
+    Sistemin oluşturduğu yapısal kayıttır, kullanıcı taslağı
+    değildir; geçersiz girdi istisna üretir (ValidationResult yok).
+    Id varsayılan 0 ve init-only; diğer alanlar yalnızca
+    oluşturucuda atanır; metot yoktur ve nesne sonradan
+    değişmez. record ve değer eşitliği yoktur. EntityId ve
+    ActorId pozitiftir; EntityType, Action ve Description boş
+    olamaz ve kırpılmadan saklanır; Timestamp UTC olmalıdır.
+    EntityType ve EntityId hedef varlığı kimlikle belirtir.
+    ActorId zorunludur; kodda User referansı değil yalnızca
+    kimlik vardır (AuditEvent -> User ilişkisi ActorId iledir).
+    Sistem aktörü ve nullable aktör yoktur; süre aşımında
+    ActorId işlemi tetikleyen kullanıcıdır (DD-24). Olay
+    türleri string'dir, enum yoktur.
+    Nesne değişmezliği, SQLite satırının UPDATE/DELETE'e karşı
+    korunduğu anlamına gelmez (Faz 4). Olayları Business
+    oluşturacak, DataAccess asıl işlemle aynı transaction'da
+    kalıcılaştıracak; bunlar henüz uygulanmadı. Otomatik
+    NeedRequest kapanışı ayrı bir AuditEvent olacaktır (Faz 3).
+    R-04 kararı (DD-39; Business uygulaması yok): sorun kaydını ilk
+    sürümde Admin girer; kapatma ayrı bir AuditEvent'tir
+    (Allocation, hedef kimlik, Admin aktör, gerekçe açıklamada).
+  end note
+}
+
+package "Kimlik, kullanıcı yönetimi ve denetim servisleri (Business, F3-3)" {
+  interface IPasswordHasher {
+    +Hash(password : string) : string
+    +Verify(password : string, storedHash : string) : PasswordVerificationResult
+  }
+
+  class PasswordHasher <<sealed>>
+  note bottom of PasswordHasher
+    PBKDF2-HMAC-SHA256, 600.000 iterasyon, 16 bayt tuz, 32 bayt özet;
+    sürümlü saklama biçimi (DD-43). Parola en çok 128 UTF-16 kod
+    birimi. Bozuk veya 600.000'in altındaki özet MalformedHash verir.
+  end note
+
+  enum PasswordVerificationResult {
+    Failed
+    Success
+    MalformedHash
+  }
+
+  class AuthenticationService <<sealed>> {
+    +Login(email : string, password : string) : OperationResult<AuthenticatedUser>
+  }
+  note bottom of AuthenticationService
+    Yalnızca Read iş birimi kullanır; hiçbir şey yazmaz (DD-43).
+    Bilinmeyen e-posta ve yanlış parola aynı InvalidCredentials
+    sonucunu verir; bilinmeyen kullanıcıda kukla özetle bir kez
+    Verify çağrılır. Pasif hesap yalnızca doğru parolayla bildirilir.
+  end note
+
+  class AuthenticatedUser <<record>> {
+    +UserId : int
+    +Name : string
+    +Email : string
+    +Role : UserRole
+    +Permissions : IReadOnlySet<Permission>
+  }
+
+  class UserManagementService <<sealed>> {
+    +CreateUser(actorId : int, input : NewUserInput) : OperationResult<int>
+    +Activate(actorId : int, targetUserId : int) : OperationResult
+    +Deactivate(actorId : int, targetUserId : int) : OperationResult
+    +ListUsers(actorId : int) : OperationResult<IReadOnlyList<UserSummary>>
+  }
+  note bottom of UserManagementService
+    Aktör her işlemde yeniden yüklenir; ManageUsers izni gerekir.
+    Admin kendini pasifleştiremez (InvalidState); aynı duruma geçiş
+    da InvalidState verir. Durum değişikliği ve AuditEvent tek Write iş biriminde
+    yazılır (P-11, P-12, P-13). CreateUser: hesap ve User/Create
+    olayı tek Write iş biriminde; halka açık kayıt yok (DD-49).
+  end note
+
+  class NewUserInput <<record>> {
+    +Role : UserRole
+    +Name : string
+    +Email : string
+    +Password : string
+    +OrganizationName : string
+    +Address : string
+    +LocationX : double
+    +LocationY : double
+  }
+
+  class PasswordPolicy <<static>> {
+    +MinCodePoints : int = 15
+    +MaxUtf16Length : int = 128
+    +Validate(password : string) : ValidationError
+  }
+  note bottom of PasswordPolicy
+    Yeni parolalar (ilk kurulum ve hesap oluşturma): kırpma ve
+    normalizasyon yok, karmaşıklık kuralı yok. Giriş bu alt sınırı
+    uygulamaz (DD-49).
+  end note
+
+  class UserSummary <<record>> {
+    +Id : int
+    +Name : string
+    +Email : string
+    +Role : UserRole
+    +IsActive : bool
+  }
+
+  class AuditEventFactory <<static>> {
+    +Create(entityType : string, entityId : int, action : string, actorId : int, nowUtc : DateTime, description : string) : AuditEvent
+    +ForUserActivation(actorId : int, targetUserId : int, targetRole : UserRole, activated : bool, nowUtc : DateTime) : AuditEvent
+  }
+  class AuditActions <<static>>
+  class AuditEntityTypes <<static>>
+}
+
+package "Bağış ve ihtiyaç servisleri (Business, F3-4)" {
+  class DonationService <<sealed>> {
+    +CreateDonation(actorId : int, items : IReadOnlyList<DonationItemInput>) : OperationResult<DonationView>
+    +ListDonations(actorId : int) : OperationResult<IReadOnlyList<DonationView>>
+    +GetDonation(actorId : int, donationId : int) : OperationResult<DonationView>
+  }
+  note bottom of DonationService
+    Oluşturma tek Write iş birimidir: bağış, kalemler ve Create olayı
+    tek Commit ile yazılır. Kalemler FoodProduct.ValidateItem ile
+    doğrulanır. Listeleme ve ayrıntı Read iş birimi kullanır; Donor
+    kendi, Admin tüm bağışları görür. Kayıt sonrası düzenleme yoktur (P-3).
+  end note
+
+  class DonationItemInput <<record>>
+  class DonationView <<record>> {
+    +Id : int
+    +DonorId : int
+    +CreatedAt : DateTime
+    +DisplayStatus : DonationDisplayStatus
+    +Items : IReadOnlyList<DonationItemView>
+  }
+  class DonationItemView <<record>> {
+    +Id : int
+    +TotalQuantity : decimal
+    +Quantities : ItemQuantities
+    +/AvailableQuantity : decimal
+  }
+
+  class NeedRequestService <<sealed>> {
+    +CreateNeedRequest(actorId : int, input : NeedRequestInput) : OperationResult<NeedRequestView>
+    +ListNeedRequests(actorId : int) : OperationResult<IReadOnlyList<NeedRequestView>>
+    +GetNeedRequest(actorId : int, needRequestId : int) : OperationResult<NeedRequestView>
+  }
+  note bottom of NeedRequestService
+    Talep NeedRequest.Validate() ile doğrulanır; nowUtc >= RequiredBy
+    olan talep reddedilir (P-2). Kullanıcıya açık elle kapatma yoktur;
+    kapanış teslim onayıyla birlikte olacaktır (DD-14, F3-7).
+  end note
+
+  class NeedRequestInput <<record>>
+  class NeedRequestView <<record>> {
+    +Id : int
+    +RecipientId : int
+    +Status : NeedRequestStatus
+    +Quantities : NeedQuantities
+    +/UnmetQuantity : decimal
+    +/OpenCapacity : decimal
+  }
+
+  class QuantityLedger <<static>> {
+    +ForItem(item : DonationItem, allocations : IEnumerable<Allocation>) : ItemQuantities
+    +ForNeed(need : NeedRequest, allocations : IEnumerable<Allocation>) : NeedQuantities
+    +EnsureConsistent(quantities : ItemQuantities)
+    +EnsureConsistent(quantities : NeedQuantities)
+  }
+  class DonationStatusCalculator <<static>> {
+    +FlagsFor(quantities : ItemQuantities, itemDeadlineUtc : DateTime, nowUtc : DateTime) : ItemStatusFlags
+    +Calculate(items : IReadOnlyCollection<ItemStatusFlags>) : DonationDisplayStatus
+  }
+  class ItemQuantities <<record struct>> {
+    +Total : decimal
+    +Active : decimal
+    +Delivered : decimal
+    +DeliveryFailed : decimal
+    +Unclassified : decimal
+    +/Remaining : decimal
+  }
+  class NeedQuantities <<record struct>> {
+    +Requested : decimal
+    +Active : decimal
+    +Delivered : decimal
+    +DeliveryFailed : decimal
+    +Unclassified : decimal
+    +/Unmet : decimal
+    +/OpenCapacity : decimal
+  }
+}
+
+package "Süre aşımı servisi (Business, F3-5)" {
+  class ExpirationService <<sealed>> {
+    +ExpireOverdueAllocations(actorId : int, nowUtc : DateTime) : OperationResult<ExpirationResult>
+    +ExpireIfOverdue(actorId : int, allocationId : int, nowUtc : DateTime) : OperationResult<ExpirationResult>
+  }
+  note bottom of ExpirationService
+    Ayrı, atomik işlem (DD-24, DD-40): tek Write iş birimi; durum koşullu
+    TryUpdate ve her geçiş için Expire olayı tek Commit ile yazılır.
+    Yalnızca Proposed, Accepted ve Assigned tahsisler Expired olur;
+    stok doğrudan değiştirilmez. nowUtc çağırandan gelir; ayrı izin
+    ve kullanıcı komutu yoktur. Çağrı noktaları F3-6 ve F3-7'dedir.
+  end note
+
+  class ExpirationResult <<record>> {
+    +Expired : IReadOnlyList<ExpiredAllocation>
+    +SkippedAllocationIds : IReadOnlyList<int>
+  }
+  class ExpiredAllocation <<record>> {
+    +AllocationId : int
+    +PreviousStatus : AllocationStatus
+    +Trigger : ExpirationTrigger
+    +DeadlineUtc : DateTime
+  }
+  enum ExpirationTrigger {
+    ReservedUntil
+    ItemDeliveryDeadline
+    ItemExpiryAt
+  }
+  class ReservationPolicy <<static>> {
+    +Duration : TimeSpan
+    +ReservedUntilFor(createdAtUtc : DateTime) : DateTime
+    +Assess(allocation : Allocation, item : DonationItem, nowUtc : DateTime) : ExpirationAssessment
+  }
+  class ExpirationAssessment <<record struct>> {
+    +DeadlineElapsed : bool
+    +IsExpirable : bool
+    +EffectiveDeadlineUtc : DateTime
+    +Trigger : ExpirationTrigger
+  }
+}
+
+package "Tahsis ve teslimat servisleri (Business, F3-7)" {
+  class AllocationService <<sealed>> {
+    +AcceptProposal(actorId : int, allocationId : int) : OperationResult
+    +RejectProposal(actorId : int, allocationId : int) : OperationResult
+    +CancelAllocation(actorId : int, allocationId : int, reason : string) : OperationResult
+    +ReportDeliveryProblem(actorId : int, allocationId : int, description : string) : OperationResult
+    +CloseFailedDelivery(actorId : int, allocationId : int, reason : string, recipientReportedNotReceived : bool, informationSource : string) : OperationResult
+  }
+  note bottom of AllocationService
+    Kabul: aynı nowUtc ile önce süre aşımı adımı (ayrı transaction), sonra
+    Accepted + gönüllüsüz Delivery + Accept olayı tek Unit of Work'te
+    (DD-13, DD-24). Ret süre aşımı çalıştırmaz. İptal: Admin, gerekçe zorunlu
+    (DD-02). Sorun kaydı yalnızca olay yazar (P-5). Kapatma: yalnızca Admin,
+    PickedUp veya AwaitingConfirmation; AwaitingConfirmation için kurumun
+    teslim almadığı onayı ve kaynağı zorunlu (P-6); stok iadesi yoktur (DD-39).
+  end note
+
+  class DeliveryService <<sealed>> {
+    +ClaimTask(actorId : int, allocationId : int) : OperationResult
+    +ReportPickedUp(actorId : int, allocationId : int) : OperationResult
+    +ReportDroppedOff(actorId : int, allocationId : int) : OperationResult
+    +ConfirmDelivery(actorId : int, allocationId : int) : OperationResult<DeliveryConfirmationResult>
+  }
+  note bottom of DeliveryService
+    Üstlenme ve teslim alma öncesinde aynı nowUtc ile süre aşımı adımı.
+    Gönüllü sahipliği ve P-8 kronolojisi (PickedUpAt >= AssignedAt,
+    DropOffAt >= PickedUpAt, ConfirmedAt >= DropOffAt; DD-45). Onay,
+    talebi tamamen karşılarsa talebi kapatır ve CloseNeedRequest olayı
+    yazar (DD-14); elle talep kapatma yoktur. R-11 açıktır.
+  end note
+
+  class DeliveryConfirmationResult <<record>> {
+    +NeedRequestClosed : bool
+  }
+
+  class AllocationWorkflowRunner <<internal>> {
+    +Run(actorId, allocationId, permission, ...) : OperationResult<T>
+  }
+  note bottom of AllocationWorkflowRunner
+    Ortak sıra: tek nowUtc, aktörün yeniden yüklenmesi, izin ve sahiplik,
+    gerektiğinde ExpirationService, tek Write iş birimi ve tek Commit.
+    TryUpdate reddi Conflict olarak bildirilir.
+  end note
+}
+
+package "Veri erişimi (DataAccess, Faz 4)" {
+  interface IUnitOfWorkFactory {
+    +Begin(mode : UnitOfWorkMode) : IUnitOfWork
+  }
+  interface IUnitOfWork {
+    +Mode : UnitOfWorkMode
+    +Users : IUserRepository
+    +Donations : IDonationRepository
+    +NeedRequests : INeedRequestRepository
+    +Allocations : IAllocationRepository
+    +Deliveries : IDeliveryRepository
+    +AuditEvents : IAuditEventRepository
+    +Commit()
+  }
+  interface IUserSeeder {
+    +IsDemoDatabase : bool
+    +SeedUsersIfMissing(users : IReadOnlyList<User>) : int
+  }
+  class SqliteDataStore <<sealed>> {
+    +Kind : SqliteDatabaseKind
+    +{static} Open(options : SqliteDatabaseOptions) : SqliteDataStore
+    +Begin(mode : UnitOfWorkMode) : IUnitOfWork
+    +SeedUsersIfMissing(users : IReadOnlyList<User>) : int
+  }
+  note bottom of SqliteDataStore
+    Her iş birimi kendi bağlantısı; FK açık; WAL. Write = BEGIN IMMEDIATE
+    (kilit okumadan önce, DD-26); Read = anlık görüntü, query_only.
+    Kilit BusyTimeout içinde alınamazsa StoreBusyException. Şema sürüm 1,
+    STRICT tablolar; var olan dosya silinmez, türü (Production/Demo)
+    değiştirilemez (DD-46).
+  end note
+  class SqliteUnitOfWork <<internal>>
+  class SqliteDatabaseOptions <<record>> {
+    +DatabasePath : string
+    +Kind : SqliteDatabaseKind
+    +BusyTimeout : TimeSpan
+  }
+  enum SqliteDatabaseKind {
+    Production
+    Demo
+  }
+  class SqliteDatabaseLocation <<static>> {
+    +GetDefaultPath(kind : SqliteDatabaseKind) : string
+  }
+  class EntityRebuilder <<static>>
+  note bottom of EntityRebuilder
+    Satır -> kayıt -> Entities nesnesi yalnızca bu sınıfla (yeniden
+    oynatma). Bozuk satır RebuildException ile reddedilir.
+  end note
+  class DemoDataSeeder <<sealed>> {
+    +SeedDemoUsers() : DemoSeedResult
+  }
+  interface IInitialSetupStore {
+    +IsProductionDatabase : bool
+    +TryAddFirstUser(user : User) : bool
+  }
+  class InitialSetupService <<sealed>> {
+    +GetStatus() : OperationResult<InitialSetupStatus>
+    +CreateInitialAdmin(name, email, password) : OperationResult<int>
+  }
+  note bottom of InitialSetupService
+    Faz 5 hazırlığı (DD-47): yalnızca üretim veri tabanı ve boş kullanıcı
+    tablosu; boşluk denetimi ve ekleme tek yazma transaction'ında.
+    Aktör olmadığı için denetim kaydı yazılmaz.
+  end note
+  enum InitialSetupStatus {
+    SetupRequired
+    Ready
+    RecoveryRequired
+  }
+  note bottom of DemoDataSeeder
+    Business katmanında (P-17): rastgele parola, PasswordHasher ile özet;
+    yalnızca demo veri tabanı; idempotent; parola kaynak kodda yok.
+  end note
+}
+
+package "Arayüz ve bileşim noktası (UI ve AppHost, Faz 5)" {
+  class StartupOptions <<record>> {
+    +Kind : SqliteDatabaseKind
+    +DatabasePath : string
+    +{static} Parse(args, defaultPath) : StartupOptions
+  }
+  class AppComposition <<static>> {
+    +{static} Create(options : StartupOptions, timeProvider : TimeProvider) : AppServices
+  }
+  note bottom of AppComposition
+    FoodCycle.AppHost (DD-47, DD-48): tek bileşim noktası. Veri deposunu
+    açar, yalnızca demo veri tabanında demo hesaplarını ekler ve Business
+    servislerini kurar. UI, DataAccess'e başvurmaz.
+  end note
+  class AppServices <<sealed>> {
+    +Authentication : AuthenticationService
+    +Users : UserManagementService
+    +Donations : DonationService
+    +NeedRequests : NeedRequestService
+    +Matching : MatchingService
+    +Allocations : AllocationService
+    +Deliveries : DeliveryService
+    +AllocationQueries : AllocationQueryService
+    +AuditLog : AuditLogService
+    +InitialSetup : InitialSetupService
+    +Reports : ReportingService
+  }
+  class FoodCycleApplication <<static>> {
+    +{static} Configure() : void
+    +{static} Run(services : AppServices) : void
+  }
+  class MainForm
+  class NewUserForm
+  class ReportsModule
+  abstract class ModuleBase
+  note bottom of ModuleBase
+    DevExpress XtraUserControl tabanlı rol ekranları; menü izinlerden
+    çıkar, her işlem Business'ta yeniden yetkilendirilir (DD-48).
+  end note
+}
+
+package "Eşleştirme ve raporlama" {
+  class AllocationQueryService <<sealed>> {
+    +ListAllocations(actorId : int) : OperationResult<IReadOnlyList<AllocationView>>
+    +ListOpenDeliveryTasks(actorId : int) : OperationResult<IReadOnlyList<AllocationView>>
+  }
+  note bottom of AllocationQueryService
+    Salt okunur, rol kapsamlı (DD-47); "süresi doldu, işlenmedi"
+    işareti ReservationPolicy ile hesaplanır, hiçbir şey yazılmaz.
+  end note
+  class AllocationView <<record>>
+  class AuditLogService <<sealed>> {
+    +ListEvents(actorId : int) : OperationResult<IReadOnlyList<AuditEventView>>
+    +ListEntityHistory(actorId : int, entityType : string, entityId : int) : OperationResult<IReadOnlyList<AuditEventView>>
+  }
+  class AuditEventView <<record>>
+  class MatchingService <<sealed>> {
+    +RunMatching(actorId : int) : OperationResult<MatchingResult>
+  }
+  note bottom of MatchingService
+    Admin başlatır (RunMatching, DD-01). Tek nowUtc; yetki Read iş
+    biriminde denetlenir; ExpirationService aynı nowUtc ile ayrı
+    transaction'da çalışır, başarısızsa eşleştirme başlamaz; sonra tek
+    Write iş biriminde güncel veri okunur, Proposed tahsisler ve Propose
+    olayları tek Commit ile yazılır (DD-24, DD-26, DD-40, DD-44).
+    Gerçek SQLite yazma kilidi Faz 4'te sınanacaktır.
+  end note
+
+  class MatchingEngine <<sealed>> {
+    +CreateDefault() : MatchingEngine
+    +Match(items : IReadOnlyCollection<MatchingItem>, needs : IReadOnlyCollection<MatchingNeed>, existingAllocations : IEnumerable<AllocationEntry>, nowUtc : DateTime) : IReadOnlyList<MatchProposalDraft>
+  }
+  note right of MatchingEngine
+    Saf motor: depo ve saat okumaz. Uygunluk kuralları sırayla
+    uygulanır; adaylar sıralama ölçütleriyle sıralanır (öncelik ->
+    X/Y mesafe -> talep zamanı -> talep ID -> kalem ID; kimlikler son
+    eşitlik bozucudur). Miktar = min(kalan stok, açık kapasite),
+    QuantityLedger ile; aynı çalıştırmadaki öneriler sonraki
+    hesaba anında girer. Mesafeye "km" denmez.
+  end note
+
+  interface IEligibilityRule {
+    +Name : string
+    +IsEligible(candidate : MatchCandidate, context : MatchingContext) : bool
+  }
+  interface IRankingRule {
+    +Name : string
+    +Compare(x : MatchCandidate, y : MatchCandidate) : int
+  }
+  class ValidRecordsEligibilityRule <<sealed>>
+  class ProductEligibilityRule <<sealed>>
+  class UnitEligibilityRule <<sealed>>
+  class TimeWindowEligibilityRule <<sealed>>
+  class StorageConditionEligibilityRule <<sealed>>
+  class RejectedPairEligibilityRule <<sealed>>
+  class ActiveParticipantsEligibilityRule <<sealed>>
+  note bottom of TimeWindowEligibilityRule
+    P-7 (DD-44): nowUtc < RequiredBy ve nowUtc < kalem son tarihi
+    (en erken ExpiryAt/DeliveryDeadline); eşitlikte dolmuştur. Model
+    başlangıç zamanı, rota veya teslim garantisi taşımaz.
+  end note
+  note bottom of RejectedPairEligibilityRule
+    P-4 (DD-44): aynı kalem-talep ikilisi daha önce Rejected olduysa
+    yeniden önerilmez; Cancelled ve Expired aynı politikaya tabi değildir.
+  end note
+
+  class PriorityRankingRule <<sealed>>
+  class DistanceRankingRule <<sealed>>
+  class NeedCreatedAtRankingRule <<sealed>>
+  class NeedIdRankingRule <<sealed>>
+  class ItemIdRankingRule <<sealed>>
+
+  class ProductNameNormalizer <<static>> {
+    +Normalize(name : string) : string
+  }
+
+  class MatchingItem <<record>> {
+    +Item : DonationItem
+    +DonorId : int
+    +DonorLocation : Location
+    +DonorIsActive : bool
+  }
+  class MatchingNeed <<record>> {
+    +Need : NeedRequest
+    +RecipientLocation : Location
+    +RecipientIsActive : bool
+  }
+  class MatchCandidate <<record>> {
+    +Item : MatchingItem
+    +Need : MatchingNeed
+    +/Distance : double
+  }
+  class MatchingContext <<record>> {
+    +NowUtc : DateTime
+    +RejectedPairs : IReadOnlySet<(int, int)>
+  }
+  class MatchProposalDraft <<record>> {
+    +DonationItemId : int
+    +NeedRequestId : int
+    +Quantity : decimal
+    +Priority : Priority
+    +Distance : double
+    +NeedCreatedAt : DateTime
+  }
+  class MatchProposal <<record>> {
+    +AllocationId : int
+    +DonationItemId : int
+    +NeedRequestId : int
+    +Quantity : decimal
+    +Priority : Priority
+    +Distance : double
+    +NeedCreatedAt : DateTime
+    +ReservedUntil : DateTime
+  }
+  class MatchingResult <<record>> {
+    +Proposals : IReadOnlyList<MatchProposal>
+    +ExpiredBeforeMatching : IReadOnlyList<ExpiredAllocation>
+  }
+
+  class ReportingService <<sealed>> {
+    +GetReport(actorId : int, period : ReportPeriod) : OperationResult<ActivityReport>
+  }
+  note bottom of ReportingService
+    F3-9 (DD-50): Read iş birimi; olay ve commit yok. Kapsam izinlerden
+    çıkar (ViewAllRecords, ViewOwnNeedRequests, ViewOwnDonations,
+    ReportPickedUp). Miktarlar QuantityLedger ile; adres ve e-posta yok.
+  end note
+  class ReportPeriod <<record>> {
+    +FromUtc : DateTime
+    +ToUtc : DateTime
+  }
+  enum ReportScope {
+    All
+    OwnDonations
+    OwnNeedRequests
+    OwnDeliveries
+  }
+  class ActivityReport <<record>> {
+    +Scope : ReportScope
+    +GeneratedAtUtc : DateTime
+    +DonationCount : int
+    +AwaitingConfirmationCount : int
+    +DeliveryFailedCount : int
+    +OverdueUnprocessedCount : int
+    +VolunteerTaskCount : int
+  }
+  class ProductTotalsRow <<record>>
+  class NeedReportRow <<record>>
+  class ConfirmedDeliveryRow <<record>>
+  class AllocationStatusCount <<record>>
+  class UserCountRow <<record>>
+}
+
+' --- Kalıtım ---
+User <|-- OrganizationUser
+OrganizationUser <|-- Donor
+OrganizationUser <|-- Recipient
+User <|-- Volunteer
+User <|-- Admin
+FoodProduct <|-- StandardFoodProduct
+FoodProduct <|-- ControlledStorageFoodProduct
+
+' --- Tip kullanımı ---
+User --> UserRole
+User ..> Permission
+OrganizationUser *-- "1" Location
+FoodProduct --> FoodCategory
+FoodProduct ..> DonationItem : doğrular
+FoodProduct ..> ValidationResult : döndürür
+ValidationResult "1" *-- "0..*" ValidationError
+DonationItem --> FoodCategory
+DonationItem --> Unit
+DonationItem --> StorageCondition
+NeedRequest --> FoodCategory
+NeedRequest --> Unit
+NeedRequest --> StorageCondition
+NeedRequest --> Priority
+NeedRequest --> NeedRequestStatus
+Allocation --> AllocationStatus
+
+' --- İlişkiler (§5.1) ---
+Donor "1" -- "0..*" Donation : oluşturur\n(DonorId ile) >
+Donation "1" -- "0..*" DonationItem : içerir >
+note on link
+  Taslak bağış sıfır veya daha fazla kalem içerebilir. Taslak
+  nesneler arasında aynı kalem referansının paylaşılması şu
+  aşamada engellenmez; bu nedenle özel sahiplik (kompozisyon)
+  gösterilmez. Kalıcı kayıtta her kalem yalnızca bir bağışa
+  ait olmalı ve bağış en az bir kalem içermelidir; kalıcı kayıt
+  bütünlüğü Faz 3-4 kapsamında uygulanacaktır (henüz uygulanmadı).
+end note
+Recipient "1" -- "0..*" NeedRequest : açar >
+DonationItem "1" -- "0..*" Allocation
+NeedRequest "1" -- "0..*" Allocation
+Allocation "1" -- "0..1" Delivery : Accepted'dan itibaren >
+Delivery "0..*" --> "0..1" Volunteer : atanmış gönüllü
+AuditEvent "0..*" --> "1" User : işlemi yapan
+
+' --- Eşleştirme ---
+MatchingEngine o-- "0..*" IEligibilityRule
+MatchingEngine o-- "0..*" IRankingRule
+MatchingService ..> MatchingEngine
+MatchingService ..> ExpirationService : önce çalıştırır
+MatchingService ..> AuditEventFactory
+MatchingService ..> MatchingResult : döndürür
+MatchingService ..> Allocation : Proposed oluşturur
+MatchingEngine ..> QuantityLedger
+MatchingEngine ..> MatchProposalDraft : üretir
+MatchingEngine ..> MatchingItem
+MatchingEngine ..> MatchingNeed
+MatchingItem --> DonationItem
+MatchingNeed --> NeedRequest
+MatchingResult "1" *-- "0..*" MatchProposal
+IEligibilityRule <|.. ValidRecordsEligibilityRule
+IEligibilityRule <|.. ProductEligibilityRule
+IEligibilityRule <|.. UnitEligibilityRule
+IEligibilityRule <|.. TimeWindowEligibilityRule
+IEligibilityRule <|.. StorageConditionEligibilityRule
+IEligibilityRule <|.. RejectedPairEligibilityRule
+IEligibilityRule <|.. ActiveParticipantsEligibilityRule
+IRankingRule <|.. PriorityRankingRule
+IRankingRule <|.. DistanceRankingRule
+IRankingRule <|.. NeedCreatedAtRankingRule
+IRankingRule <|.. NeedIdRankingRule
+IRankingRule <|.. ItemIdRankingRule
+ProductEligibilityRule ..> ProductNameNormalizer
+TimeWindowEligibilityRule ..> ReservationPolicy
+ReportingService ..> QuantityLedger
+ReportingService ..> ReservationPolicy
+ReportingService ..> ReportPeriod : alır
+ReportingService ..> ActivityReport : döndürür
+ActivityReport --> ReportScope
+ActivityReport "1" *-- "0..*" ProductTotalsRow
+ActivityReport "1" *-- "0..*" NeedReportRow
+ActivityReport "1" *-- "0..*" ConfirmedDeliveryRow
+ActivityReport "1" *-- "0..*" AllocationStatusCount
+ActivityReport "1" *-- "0..*" UserCountRow
+
+' --- Business servisleri (F3-3, F3-4) ---
+IPasswordHasher <|.. PasswordHasher
+IPasswordHasher ..> PasswordVerificationResult
+AuthenticationService ..> IPasswordHasher
+AuthenticationService ..> AuthenticatedUser : döndürür
+AuthenticatedUser --> UserRole
+AuthenticatedUser ..> Permission
+UserManagementService ..> UserSummary : döndürür
+UserManagementService ..> AuditEventFactory
+UserManagementService ..> User : etkinliği değiştirir, oluşturur
+UserManagementService ..> NewUserInput : alır
+UserManagementService ..> PasswordPolicy
+UserManagementService ..> IPasswordHasher
+InitialSetupService ..> PasswordPolicy
+AuditEventFactory ..> AuditEvent : üretir
+AuditEventFactory ..> AuditActions
+AuditEventFactory ..> AuditEntityTypes
+DonationService ..> AuditEventFactory
+DonationService ..> QuantityLedger
+DonationService ..> DonationStatusCalculator
+DonationService ..> DonationItemInput : alır
+DonationService ..> DonationView : döndürür
+DonationService ..> Donation : oluşturur
+DonationView "1" *-- "1..*" DonationItemView
+DonationView --> DonationDisplayStatus
+DonationItemView --> ItemQuantities
+NeedRequestService ..> AuditEventFactory
+NeedRequestService ..> QuantityLedger
+NeedRequestService ..> NeedRequestInput : alır
+NeedRequestService ..> NeedRequestView : döndürür
+NeedRequestService ..> NeedRequest : oluşturur
+NeedRequestView --> NeedQuantities
+QuantityLedger ..> ItemQuantities
+IUnitOfWorkFactory <|.. SqliteDataStore
+IUserSeeder <|.. SqliteDataStore
+IUnitOfWork <|.. SqliteUnitOfWork
+SqliteDataStore ..> SqliteUnitOfWork : oluşturur
+SqliteDataStore ..> SqliteDatabaseOptions
+SqliteUnitOfWork ..> EntityRebuilder
+DemoDataSeeder ..> IUserSeeder
+IInitialSetupStore <|.. SqliteDataStore
+InitialSetupService ..> IInitialSetupStore
+InitialSetupService ..> IPasswordHasher
+InitialSetupService ..> InitialSetupStatus : döndürür
+AllocationQueryService ..> ReservationPolicy
+AllocationQueryService ..> AllocationView : döndürür
+AuditLogService ..> AuditEventView : döndürür
+DemoDataSeeder ..> IPasswordHasher
+AllocationService ..> AllocationWorkflowRunner
+DeliveryService ..> AllocationWorkflowRunner
+AllocationWorkflowRunner ..> ExpirationService : süre aşımı
+AllocationWorkflowRunner ..> AuditEventFactory
+AllocationService ..> Allocation : durum geçişleri
+AllocationService ..> Delivery : kabulde oluşturur
+DeliveryService ..> Delivery : zaman alanlarını yazar
+DeliveryService ..> Allocation : durum geçişleri
+DeliveryService ..> NeedRequest : onayla kapatır
+DeliveryService ..> QuantityLedger
+DeliveryService ..> DeliveryConfirmationResult : döndürür
+ExpirationService ..> ReservationPolicy
+ExpirationService ..> AuditEventFactory
+ExpirationService ..> ExpirationResult : döndürür
+ExpirationService ..> Allocation : Expired yapar
+ExpirationResult "1" *-- "0..*" ExpiredAllocation
+ExpiredAllocation --> ExpirationTrigger
+ReservationPolicy ..> ExpirationAssessment
+QuantityLedger ..> NeedQuantities
+DonationStatusCalculator ..> DonationDisplayStatus
+
+AppComposition ..> StartupOptions
+AppComposition ..> AppServices : kurar
+FoodCycleApplication ..> AppServices
+FoodCycleApplication ..> MainForm : açar
+MainForm "1" o-- "0..*" ModuleBase
+ModuleBase ..> AppServices : Business çağrıları
+ModuleBase <|-- ReportsModule
+ReportsModule ..> ReportingService
+NewUserForm ..> UserManagementService : CreateUser
+
+@enduml

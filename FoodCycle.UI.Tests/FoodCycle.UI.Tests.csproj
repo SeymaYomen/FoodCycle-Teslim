@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Faz 5: arayüz ve bileşim testleri. Windows Forms ve DevExpress gerektirdiği için ana test projesinden (net10.0) ayrıdır. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FoodCycle.Entities\FoodCycle.Entities.csproj" />
+    <ProjectReference Include="..\FoodCycle.Business\FoodCycle.Business.csproj" />
+    <ProjectReference Include="..\FoodCycle.DataAccess\FoodCycle.DataAccess.csproj" />
+    <ProjectReference Include="..\FoodCycle.UI\FoodCycle.UI.csproj" />
+    <ProjectReference Include="..\FoodCycle.AppHost\FoodCycle.AppHost.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\FoodCycle.Tests\Architecture\MetadataInspector.cs" Link="Architecture\MetadataInspector.cs" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Bileşim noktası (DD-47): UI, Business ve DataAccess'i birbirine bağlar; iş kuralı ve ekran içermez. -->
+  <ItemGroup>
+    <ProjectReference Include="..\FoodCycle.Entities\FoodCycle.Entities.csproj" />
+    <ProjectReference Include="..\FoodCycle.Business\FoodCycle.Business.csproj" />
+    <ProjectReference Include="..\FoodCycle.DataAccess\FoodCycle.DataAccess.csproj" />
+    <ProjectReference Include="..\FoodCycle.UI\FoodCycle.UI.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FoodCycle.UI.Tests" />
+  </ItemGroup>
+
+</Project>

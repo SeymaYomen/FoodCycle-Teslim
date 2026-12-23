@@ -1,0 +1,93 @@
+@startuml allocation-state
+' FoodCycle — Allocation durum makinesi (Faz 1)
+' Kaynaklar: docs/PROJECT_BASELINE.md §6.1, BR-10..BR-13; docs/DESIGN_DECISIONS.md DD-01..DD-05, DD-13..DD-15, DD-24, DD-40
+' Burada çizilmeyen her geçiş reddedilir ve test edilir (FR-23, AT-10).
+' Kodlanmış model (Entities, R-04 / Adım 2): 10 durum, 14 geçiş, 5 terminal durum. DeliveryFailed ve iki geçişi (DD-39) kodlanmıştır;
+' Business yetkilendirmesi, gerekçe doğrulaması ve AuditEvent koordinasyonu henüz uygulanmamıştır.
+title Allocation Durum Makinesi (Faz 1; DD-39 Entities'te kodlandı)
+
+[*] --> Proposed : Admin eşleştirmeyi başlatır,\nalgoritma öneri oluşturur (DD-01)
+
+Proposed --> Accepted : Recipient (talep sahibi) kabul eder;\naynı transaction'da Delivery oluşur (DD-13)
+Accepted --> Assigned : Volunteer açık görevi üstlenir
+Assigned --> PickedUp : Volunteer teslim aldı
+PickedUp --> AwaitingConfirmation : Volunteer ulaştırdı
+AwaitingConfirmation --> Delivered : Recipient (talep sahibi) onaylar;\ntalep karşılandıysa kapanır (DD-14)
+
+Proposed --> Rejected : Recipient (talep sahibi) reddeder
+
+' DD-39: geçiş Allocation.FailDelivery() ile Entities'te kodlandı. Admin yetkisi (CloseFailedDelivery), zorunlu gerekçe ve AuditEvent Business'ta uygulanacaktır.
+PickedUp --> DeliveryFailed : Admin, gerekçeli olağan dışı kapatma\n(CloseFailedDelivery; DD-39; Business uygulaması bekliyor)
+AwaitingConfirmation --> DeliveryFailed : Admin; kurumun teslim almadığına ilişkin\ngerekçeli kapatma (DD-39; Business uygulaması bekliyor)
+
+Proposed --> Cancelled : Admin, gerekçeli iptal (DD-02)
+Accepted --> Cancelled : Admin, gerekçeli iptal (DD-02)
+Assigned --> Cancelled : Admin, gerekçeli iptal (DD-02)
+
+Proposed --> Expired : süre doldu;\nExpireOverdueAllocations (DD-24)
+Accepted --> Expired : süre doldu;\nExpireOverdueAllocations (DD-24)
+Assigned --> Expired : süre doldu;\nExpireOverdueAllocations (DD-24)
+
+Delivered --> [*]
+Rejected --> [*]
+Cancelled --> [*]
+Expired --> [*]
+DeliveryFailed --> [*]
+
+state Proposed : aktif rezervasyon
+state Accepted : aktif rezervasyon
+state Assigned : aktif rezervasyon
+state PickedUp : aktif rezervasyon
+state AwaitingConfirmation : aktif rezervasyon
+state Delivered : terminal; tamamlanmış teslim;\nmükerrer onay reddedilir (BR-12)
+state Rejected : terminal; rezervasyon serbest (BR-11)
+state Cancelled : terminal; rezervasyon serbest (BR-11)
+state Expired : terminal; rezervasyon serbest;\nsüresi dolmuş ürün yeniden sunulmaz
+state DeliveryFailed : terminal (Entities'te kodlandı);\naktif rezervasyon düşer ama kalem miktarı tüketilmiş sayılır;\ntalebin açık kapasitesi açılır; ConfirmedAt boş (DD-39) (BR-11)
+
+note right of Proposed
+  DD-05: Proposed..AwaitingConfirmation aktif rezervasyondur.
+  Rezervasyon yalnızca terminal duruma geçişle düşer.
+end note
+
+note left of PickedUp
+  DD-02 / DD-04: PickedUp ve AwaitingConfirmation'dan
+  iptal veya süre aşımı geçişi yoktur. Sorun AuditEvent
+  olarak kaydedilir; durum otomatik değişmez, stok iadesi yok.
+  R-04 kararı (DD-39): ilerleyemeyen ve kuruma ulaşmadığı
+  değerlendirilen tahsis yalnızca Admin tarafından gerekçeyle
+  DeliveryFailed durumuna alınır. Durum geçişi Entities'te
+  kodlandı; yetki, gerekçe ve AuditEvent Business'ta uygulanacak. Kuruma
+  ulaştığı bilinen ama onayı alınamayan teslimat
+  AwaitingConfirmation'da kalır ve raporda görünür; Admin
+  kurum adına onay vermez. R-04 teknik olarak tamamlanmamıştır
+  (Business ve DataAccess uygulaması yok).
+end note
+
+note bottom of Expired
+  Expired yalnızca fiziksel teslim alınmamış durumlardan
+  (Proposed, Accepted, Assigned) gelir (§6.1).
+  Ayrı ve atomik işlemle yapılır; kullanıcının işlemi
+  reddedilse de geçiş kalır (DD-24).
+  DD-40: tek ReservedUntil = oluşturma + 24 saat; Proposed,
+  Accepted ve Assigned için geçerli, kabulde sıfırlanmaz.
+  Süresi dolmuş: nowUtc >= en erken son tarih (ReservedUntil
+  veya kalem tarihi). Business uygulaması bekliyor.
+  İlk sürüm sınırlaması (R-11): Assigned'da fiziksel alım
+  PickedUp olarak kaydedilmeden süre dolarsa Expired olabilir;
+  yazılım fiziksel teslim almayı doğrulamaz.
+end note
+
+note bottom of DeliveryFailed
+  DD-39: terminal ve geri alınamaz (Entities'te kodlandı;
+  IsActiveReservation false). Stok iadesi yoktur; Kalan =
+  Toplam - A - D - F hesabı Business'ta uygulanacaktır.
+  Delivery zamanları değişmez.
+end note
+
+note bottom of Delivered
+  Kurumsal onay şartı kaldırılamaz (§6.1).
+  Admin kurum adına kabul/ret/onay yapmaz (DD-15).
+end note
+
+@enduml

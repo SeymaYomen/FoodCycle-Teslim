@@ -1,0 +1,107 @@
+@startuml matching-sequence
+' FoodCycle — Bağıştan teslim onayına sıralı akış (Faz 1)
+' Kaynaklar: docs/PROJECT_BASELINE.md §6.1, §7, §9; docs/DESIGN_DECISIONS.md
+' Business servis adları baseline'da yok; katman düzeyinde gösterildi.
+title Bağış → Eşleştirme → Kabul → Teslim → Onay (Faz 1)
+autonumber
+
+actor Donor
+actor Admin
+actor Recipient
+actor Volunteer
+participant "UI\n(WinForms + DevExpress)" as UI
+participant "Business" as BL
+participant MatchingEngine as ME
+database "DataAccess (SQLite)" as DA
+
+== 1. Bağış oluşturma ==
+Donor -> UI : Bağış + kalemleri gir\n(saklama koşulu, IsShelfStable = bağışçı beyanı)
+UI -> BL : bağış oluştur
+BL -> BL : yetki: CreateDonation + IsActive (BR-15)
+BL -> BL : FoodProduct.ValidateItem(kalem, nowUtc)\n=> ValidationResult (alan bazlı hatalar; BR-01..BR-05,\nDD-08, DD-21, DD-28, DD-30; nowUtc UTC olmalıdır)
+alt ValidationResult geçersiz
+  BL --> UI : alan bazlı hata iletileri (BR-18)
+else geçerli
+  BL -> DA : Donation + DonationItem + AuditEvent kaydet
+  BL --> UI : bağış kaydedildi
+end
+
+== 2. Eşleştirme (Admin başlatır — DD-01; tek transaction — DD-26) ==
+Admin -> UI : eşleştirmeyi başlat
+UI -> BL : eşleştir
+BL -> BL : yetki: RunMatching
+BL -> DA : ExpireOverdueAllocations (genel)\nkendi transaction'ı, commit (DD-24):\nsüresi dolmuş Proposed/Accepted/Assigned -> Expired + AuditEvent\ntek nowUtc; son tarih = en erken (ReservedUntil, kalem tarihi);\nnowUtc >= son tarih (DD-40)
+BL -> ME : eşleştir
+ME -> DA : BEGIN TRANSACTION (yazma kilidi, hiçbir veri okunmadan önce)
+alt kilit alınamadı (zaman aşımı)
+  DA --> ME : kilit hatası
+  ME --> BL : hata (hiçbir kayıt yazılmadı)
+  BL --> UI : anlaşılır hata; yeniden denenebilir (BR-18)
+else kilit alındı
+  ME -> DA : açık NeedRequest + kullanılabilir DonationItem oku\n(kilit altında; eş zamanlı çalıştırma bekler)
+  ME -> ME : IEligibilityRule'lar ile ele\n(kategori + normalize ürün adı, birim, tarih,\nbirebir saklama koşulu, açık kapasite, aktiflik)
+  ME -> ME : IRankingRule'lar ile sırala\n(öncelik → X/Y mesafe → talep zamanı → ID)
+  loop her uygun aday
+    ME -> ME : miktar = min(kullanılabilir, açık kapasite)\n(kilit altında okunan ve bu çalıştırmada\nayrılmış miktarlar düşülmüş değerlerle)
+    opt miktar > 0
+      ME -> DA : Allocation(Proposed) + AuditEvent ekle\n(CreatedAt = nowUtc, ReservedUntil = nowUtc + 24 saat; DD-40)
+    end
+  end
+  ME -> DA : COMMIT (tek commit; BR-16)
+  ME --> BL : öneriler + gerekçeler
+  BL --> UI : önerileri göster (FR-14)
+end
+
+== 3. Kurum kabulü (yalnızca talep sahibi — DD-15) ==
+Recipient -> UI : öneriyi kabul et
+UI -> BL : kabul
+BL -> BL : yetki: AcceptProposal + sahiplik
+BL -> DA : ExpireOverdueAllocations (yalnızca bu tahsis)\nkendi transaction'ı, commit (DD-24)
+alt tahsis Expired oldu
+  BL --> UI : kabul reddedildi\n(Expired geçişi kalır)
+else hâlâ Proposed
+  BL -> DA : BEGIN TRANSACTION\nAllocation = Accepted\nDelivery(VolunteerId = null) ekle (DD-13)\nAuditEvent\nCOMMIT
+  BL --> UI : kabul edildi
+end
+
+== 4. Gönüllü ataması ==
+Volunteer -> UI : açık görevi üstlen
+UI -> BL : üstlen
+BL -> BL : yetki: ClaimDeliveryTask
+BL -> DA : ExpireOverdueAllocations (yalnızca bu tahsis)\nkendi transaction'ı, commit (DD-24)
+alt tahsis Expired oldu
+  BL --> UI : üstlenme reddedildi
+else hâlâ Accepted
+  BL -> DA : BEGIN TRANSACTION\nDelivery.VolunteerId, AssignedAt\nAllocation = Assigned + AuditEvent\nCOMMIT
+  BL --> UI : görev atandı
+end
+
+== 5. Teslim ==
+Volunteer -> UI : teslim aldım
+UI -> BL : teslim alındı
+BL -> BL : yetki: ReportPickedUp + atanmış gönüllü
+BL -> DA : ExpireOverdueAllocations (yalnızca bu tahsis)\nkendi transaction'ı, commit (BR-03, DD-24)
+alt tahsis Expired oldu
+  BL --> UI : teslim alma reddedildi
+else hâlâ Assigned
+  BL -> DA : BEGIN TRANSACTION\nDelivery.PickedUpAt\nAllocation = PickedUp + AuditEvent\nCOMMIT (BR-16; hata olursa hiçbiri kalıcı olmaz)
+end
+Volunteer -> UI : ulaştırdım
+UI -> BL : ulaştırıldı
+BL -> BL : yetki: ReportDroppedOff + atanmış gönüllü
+BL -> DA : BEGIN TRANSACTION\nDelivery.DropOffAt\nAllocation = AwaitingConfirmation + AuditEvent\nCOMMIT (BR-16; hata olursa hiçbiri kalıcı olmaz)
+
+== 6. Kurum onayı (yalnızca talep sahibi — DD-15) ==
+Recipient -> UI : teslimatı onayla
+UI -> BL : onay
+BL -> BL : yetki: ConfirmDelivery + sahiplik;\ndurum = AwaitingConfirmation?\n(mükerrer onay reddedilir — BR-12)
+BL -> DA : BEGIN TRANSACTION\nDelivery.ConfirmedAt; Allocation = Delivered\nkarşılanmamış = 0 ise NeedRequest = Closed (DD-14)\nAuditEvent\nCOMMIT (BR-13, BR-16)
+BL --> UI : teslim onaylandı; ihtiyaç güncellendi
+
+note over UI, DA
+  Listeleme/görüntüleme çağrıları (bağış, talep, rapor) salt okunurdur:
+  ExpireOverdueAllocations çağırmaz, hiçbir şey yazmaz (DD-24).
+  AwaitingConfirmation'da takılan tahsis için çıkış yolu: R-04 (açık konu).
+end note
+
+@enduml

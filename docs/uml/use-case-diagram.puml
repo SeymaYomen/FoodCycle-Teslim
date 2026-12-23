@@ -1,0 +1,105 @@
+@startuml use-case-diagram
+' FoodCycle — Kullanım senaryosu diyagramı (Faz 1)
+' Kaynaklar: docs/PROJECT_BASELINE.md §4, docs/use-cases.md, docs/DESIGN_DECISIONS.md
+title FoodCycle — Kullanım Senaryoları (Faz 1)
+left to right direction
+
+actor Donor
+actor Recipient
+actor Volunteer
+actor Admin
+
+rectangle FoodCycle {
+  usecase "UC-01 Giriş yap" as UC01
+  usecase "UC-02 İstatistik ve rapor görüntüle" as UC02
+  usecase "UC-03 Bağış oluştur" as UC03
+  usecase "UC-04 Bağışlarını izle" as UC04
+  usecase "UC-05 İhtiyaç talebi oluştur" as UC05
+  usecase "UC-06 Taleplerini izle" as UC06
+  usecase "UC-07 Öneriyi kabul et" as UC07
+  usecase "UC-08 Öneriyi reddet" as UC08
+  usecase "UC-09 Teslimatı onayla" as UC09
+  usecase "UC-10 Açık görevi üstlen" as UC10
+  usecase "UC-11 Teslim alındı bildir" as UC11
+  usecase "UC-12 Ulaştırıldı bildir" as UC12
+  usecase "UC-13 Kullanıcı/kurum etkinlik yönetimi" as UC13
+  usecase "UC-14 Kayıtları görüntüle/denetle" as UC14
+  usecase "UC-15 Eşleştirmeyi başlat" as UC15
+  usecase "UC-16 Tahsisi iptal et" as UC16
+  usecase "UC-17 Süre aşımı işlemi\n(ExpireOverdueAllocations)" as UC17
+  usecase "UC-18 Teslimatı olağan dışı kapat\n(DeliveryFailed; Business uygulaması yok, DD-39)" as UC18
+  usecase "UC-19 Teslimat sorunu kaydet\n(Business uygulaması yok, DD-39)" as UC19
+  usecase "Kalem doğrula\n(FoodProduct.ValidateItem / Validate)" as UCV
+  usecase "Yetki denetimi\n(Permission + sahiplik + IsActive)" as UCA
+}
+
+Donor --> UC01
+Recipient --> UC01
+Volunteer --> UC01
+Admin --> UC01
+
+Donor --> UC02
+Recipient --> UC02
+Volunteer --> UC02
+Admin --> UC02
+
+Donor --> UC03
+Donor --> UC04
+
+Recipient --> UC05
+Recipient --> UC06
+Recipient --> UC07
+Recipient --> UC08
+Recipient --> UC09
+
+Volunteer --> UC10
+Volunteer --> UC11
+Volunteer --> UC12
+
+Admin --> UC13
+Admin --> UC14
+Admin --> UC15
+Admin --> UC16
+Admin --> UC18
+Admin --> UC19
+
+' Validate yalnızca bağış kalemini doğrular; talep doğrulaması FR-09'dadır.
+UC03 ..> UCV : <<include>>
+
+UC07 ..> UC17 : <<include>>
+UC10 ..> UC17 : <<include>>
+UC11 ..> UC17 : <<include>>
+UC15 ..> UC17 : <<include>>
+
+UC07 ..> UCA : <<include>>
+UC09 ..> UCA : <<include>>
+UC13 ..> UCA : <<include>>
+UC16 ..> UCA : <<include>>
+UC18 ..> UCA : <<include>>
+
+note bottom of UCA
+  Her senaryo yetki denetiminden geçer (BR-15, DD-09).
+  Okunabilirlik için yalnızca bir kısmı çizildi.
+  Admin, UC-07/UC-08/UC-09'u kurum adına yapamaz (DD-15).
+end note
+
+note right of UC18
+  DD-39: durum geçişi ve izin Entities'te kodlandı; iş akışı
+  (Business) henüz uygulanmadı. Yalnızca Admin
+  (CloseFailedDelivery), zorunlu gerekçe. Kurum
+  adına onay (UC-09) yapılmaz (DD-15).
+end note
+
+note right of UC17
+  Sistem işlemidir, aktör değildir. Ayrı Admin komutu
+  veya izni yoktur; arka plan servisi yoktur (DD-24).
+  UC-02, UC-04, UC-06, UC-14 salt okunurdur
+  ve UC-17'yi çağırmaz.
+end note
+
+note left of UCV
+  UC-05 (talep) bu doğrulamayı kullanmaz;
+  talep doğrulaması FR-09'un kurallarıdır.
+end note
+
+@enduml

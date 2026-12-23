@@ -1,0 +1,9 @@
+<Solution>
+  <Project Path="FoodCycle.AppHost/FoodCycle.AppHost.csproj" />
+  <Project Path="FoodCycle.Business/FoodCycle.Business.csproj" />
+  <Project Path="FoodCycle.DataAccess/FoodCycle.DataAccess.csproj" />
+  <Project Path="FoodCycle.Entities/FoodCycle.Entities.csproj" />
+  <Project Path="FoodCycle.Tests/FoodCycle.Tests.csproj" />
+  <Project Path="FoodCycle.UI/FoodCycle.UI.csproj" />
+  <Project Path="FoodCycle.UI.Tests/FoodCycle.UI.Tests.csproj" />
+</Solution>
