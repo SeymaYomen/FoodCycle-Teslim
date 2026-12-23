@@ -53,6 +53,7 @@ X/Y uzaklığı kurgusal bir düzlemdeki koordinat farkıdır; kilometre veya s�
 | 11 | Umut Aşevi, sonra Öğrenci Merkezi | "Teklifler ve teslimatlar" → "Teslimi onayla" | Durum "Teslim edildi"; Umut Aşevi talebi kapanır (kalan 0); Öğrenci Merkezi talebi açık kalır (kalan 5) |
 | 12 | Admin | "Genel bakış" → "Tahsisler ve teslimatlar" | "Genel bakış"ta "Onaylı teslimat" kartı 2, "Tahsis durumları" kartında "Teslim edildi 2 tahsis"; "Dikkat gerektirenler" listesinde Öğrenci Merkezi'nin açık kapasitesi (5) için eşleştirme satırı. Tahsis ekranında "Tamamlanan" süzgeci ve bir tahsisin altı adımı tamamlanmış süreç çizelgesi |
 | 12a | Admin | "Raporlar" → "Raporu getir" | "Özet grafikler" sekmesinde onaylı teslimat 2 kayıt; onaylı teslim 30; Ekmek kullanılabilir 0; Umut Aşevi karşılanmamış 0, Öğrenci Merkezi karşılanmamış 5; teslim başarısız 0 |
+| 12b | Admin | "PDF Olarak Kaydet" → konum seçmek → dosyayı açmak | Ekrandaki değerleri içeren PDF; başlık bandı, tablolar ve sayfa numarası; adres ve e-posta yok |
 | 13 | Admin | "İşlem geçmişi" | Oluşturma, öneri, kabul, üstlenme, teslim alma, bırakma ve onay olayları; her olayda işlemi yapan kullanıcı ve zaman |
 | 14 | — | Uygulamayı kapatıp aynı komutla yeniden açmak | Demo parolaları yeniden gösterilmez; giriş penceresi |
 | 15 | Admin | Giriş → "Raporlar" ve "Bağışlar" | Adım 12'deki değerler aynıdır; veri kalıcıdır |

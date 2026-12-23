@@ -284,6 +284,7 @@ public sealed class DesignUiTests
 
         Assert.EndsWith("*</color>", Caption(donation, donation.ProductEdit), StringComparison.Ordinal);
         Assert.EndsWith("*</color>", Caption(need, need.RequiredByEdit), StringComparison.Ordinal);
+        Assert.StartsWith("Gerekli tarih", Caption(need, need.RequiredByEdit), StringComparison.Ordinal);
         Assert.Equal("Ambalaj bilgisi (isteğe bağlı)", Caption(donation, donation.PackagingEdit));
         Assert.Contains(AllText(donation), text => text == FormLayout.RequiredNote);
         Assert.Contains(AllText(need), text => text == FormLayout.RequiredNote);

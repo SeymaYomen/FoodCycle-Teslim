@@ -111,7 +111,7 @@ public sealed class NeedRow : IStatusRow
     [DisplayName("İstenen")] public decimal Requested { get; init; }
     [DisplayName("Birim")] public string Unit { get; init; } = "";
     [DisplayName("Öncelik")] public string Priority { get; init; } = "";
-    [DisplayName("Son tarih")] public DateTime RequiredBy { get; init; }
+    [DisplayName("Gerekli tarih")] public DateTime RequiredBy { get; init; }
     [DisplayName("Kabul edilen saklama")] public string Storage { get; init; } = "";
     [DisplayName("Durum")] public string Status { get; init; } = "";
     [DisplayName("Rezerve")] public decimal Active { get; init; }
@@ -267,9 +267,9 @@ public sealed class AuditRow
     {
         Id = audit.Id,
         Timestamp = TimeDisplay.ToLocal(audit.Timestamp),
-        EntityType = audit.EntityType,
+        EntityType = DisplayNames.AuditEntity(audit.EntityType),
         EntityId = audit.EntityId,
-        Action = audit.Action,
+        Action = DisplayNames.AuditAction(audit.Action),
         Actor = audit.ActorName is null ? $"#{audit.ActorId}" : $"{audit.ActorName} (#{audit.ActorId})",
         Description = audit.Description
     };

@@ -40,14 +40,14 @@ internal sealed class NewNeedRequestForm : FoodCycleForm
 
         var layout = new FormLayout();
         layout.Full(Ui.Note(
-            "Talep, onaylı teslimler istenen miktara ulaşınca kendiliğinden kapanır; elle kapatma yoktur. Son tarih geçmiş veya şu an olamaz. "
+            "Talep, onaylı teslimler istenen miktara ulaşınca kendiliğinden kapanır; elle kapatma yoktur. Gerekli tarih geçmiş veya şu an olamaz. "
             + "Kabul edilen saklama koşulu, kurumunuzun uygun biçimde saklayabileceği koşuldur."));
         var category = layout.Required("Kategori", CategoryEdit);
         layout.Required("Ürün adı", ProductEdit).Move(category, DevExpress.XtraLayout.Utils.InsertType.Right);
         var quantity = layout.Required("Miktar", QuantityEdit);
         layout.Required("Birim", UnitEdit).Move(quantity, DevExpress.XtraLayout.Utils.InsertType.Right);
         var priority = layout.Required("Öncelik", PriorityEdit);
-        layout.Required("Son tarih", RequiredByEdit).Move(priority, DevExpress.XtraLayout.Utils.InsertType.Right);
+        layout.Required("Gerekli tarih", RequiredByEdit).Move(priority, DevExpress.XtraLayout.Utils.InsertType.Right);
         layout.Required("Kabul edilen saklama koşulu", StorageEdit);
         layout.RequiredHint();
         layout.Full(ErrorLabel);

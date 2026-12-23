@@ -29,6 +29,7 @@ internal static class Icons
     public const string Hand = "M12 21c-4 0-6.5-2.5-7.5-6l-1.2-3.8a1.3 1.3 0 0 1 2.4-.9L7 13V5.5a1.3 1.3 0 0 1 2.6 0V11 M9.6 10V4.3a1.3 1.3 0 0 1 2.6 0V10 M12.2 10V5.3a1.3 1.3 0 0 1 2.6 0V11 M14.8 11V7.3a1.3 1.3 0 0 1 2.6 0V14c0 4-2 7-5.4 7";
     public const string Box = "M12 3l8 4.5v9L12 21l-8-4.5v-9z M4 7.5l8 4.5 8-4.5 M12 12v9";
     public const string Copy = "M9 9h11v11H9z M5 15H4V4h11v1";
+    public const string Save = "M12 4v11 M7.5 10.5L12 15l4.5-4.5 M4 16.5V20h16v-3.5";
     public const string Leaf = "M5 19C5 10 10 5 19 5c0 9-5 14-14 14z M5 19l8-8";
 
     /// <summary>

@@ -1202,6 +1202,9 @@ MainForm "1" o-- "0..*" ModuleBase
 ModuleBase ..> AppServices : Business çağrıları
 ModuleBase <|-- ReportsModule
 ReportsModule ..> ReportingService
+ReportsModule ..> ReportDocument
+ReportsModule ..> ReportPdfExporter
+ReportPdfExporter ..> ReportDocument
 NewUserForm ..> UserManagementService : CreateUser
 
 @enduml

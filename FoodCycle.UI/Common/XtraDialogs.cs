@@ -20,6 +20,24 @@ internal sealed class XtraDialogs : IUiDialogs
     public void ShowInfo(IWin32Window? owner, string title, string message) =>
         XtraMessageBox.Show(owner, message, title, MessageBoxButtons.OK, MessageBoxIcon.Information);
 
+    public void ShowWarning(IWin32Window? owner, string title, string message) =>
+        XtraMessageBox.Show(owner, message, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+
+    public string? AskPdfPath(IWin32Window? owner, string title, string suggestedFileName)
+    {
+        using var dialog = new SaveFileDialog
+        {
+            Title = title,
+            FileName = suggestedFileName,
+            Filter = "PDF belgesi (*.pdf)|*.pdf",
+            DefaultExt = "pdf",
+            AddExtension = true,
+            OverwritePrompt = true,
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+        };
+        return dialog.ShowDialog(owner) == DialogResult.OK ? dialog.FileName : null;
+    }
+
     public bool Confirm(IWin32Window? owner, string title, string message) =>
         XtraMessageBox.Show(owner, message, title, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2)
         == DialogResult.Yes;

@@ -40,7 +40,13 @@ internal interface IUiDialogs
 
     void ShowInfo(IWin32Window? owner, string title, string message);
 
+    /// <summary>Kullanıcının giderebileceği, iş kuralı dışındaki bir sorunu bildirir (ör. dosyaya yazılamaması).</summary>
+    void ShowWarning(IWin32Window? owner, string title, string message);
+
     bool Confirm(IWin32Window? owner, string title, string message);
+
+    /// <summary>PDF dosyasının adını ve konumunu sorar; vazgeçilirse <c>null</c>. Var olan dosyanın üzerine yazma onayı bu pencerede alınır.</summary>
+    string? AskPdfPath(IWin32Window? owner, string title, string suggestedFileName);
 
     /// <summary>Zorunlu bir açıklama ister (iptal gerekçesi, sorun açıklaması); vazgeçilirse <c>null</c>.</summary>
     string? AskText(IWin32Window? owner, string title, string prompt, int maxLength);

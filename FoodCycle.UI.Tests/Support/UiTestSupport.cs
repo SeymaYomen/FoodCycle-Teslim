@@ -136,6 +136,22 @@ internal sealed class RecordingDialogs : IUiDialogs
 
     public void ShowInfo(IWin32Window? owner, string title, string message) => Infos.Add((title, message));
 
+    public List<(string Title, string Message)> Warnings { get; } = [];
+
+    public void ShowWarning(IWin32Window? owner, string title, string message) => Warnings.Add((title, message));
+
+    /// <summary>Kaydetme penceresinin yanıtı; <c>null</c> vazgeçmedir.</summary>
+    public string? PdfPathAnswer { get; set; }
+
+    /// <summary>Kaydetme penceresi her açıldığında önerilen dosya adı.</summary>
+    public List<string> SuggestedPdfNames { get; } = [];
+
+    public string? AskPdfPath(IWin32Window? owner, string title, string suggestedFileName)
+    {
+        SuggestedPdfNames.Add(suggestedFileName);
+        return PdfPathAnswer;
+    }
+
     public bool Confirm(IWin32Window? owner, string title, string message)
     {
         Confirmations.Add((title, message));
@@ -167,7 +183,7 @@ internal sealed class RecordingDialogs : IUiDialogs
 internal static class Sta
 {
     /// <summary>
-    /// Bir testin en uzun süresi. <see cref="Pump"/> içindeki 60 saniyelik sınır yalnızca mesaj döngüsü dönerken denetlenir; kalıcı (modal) bir
+    /// Bir testin en uzun süresi. <see cref="Pump"/> içindeki 110 saniyelik sınır yalnızca mesaj döngüsü dönerken denetlenir; kalıcı (modal) bir
     /// pencere açılırsa döngü geri dönmez. Bu gözetleyici o durumda testi süresiz bekletmek yerine açık pencerelerin başlıklarıyla başarısız kılar.
     /// </summary>
     private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(120);
@@ -262,14 +278,14 @@ internal static class Sta
 
     private static void Pump(Task task)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(60);
+        var deadline = DateTime.UtcNow.AddSeconds(110);
         while (!task.IsCompleted)
         {
             Application.DoEvents();
             Thread.Sleep(1);
             if (DateTime.UtcNow > deadline)
             {
-                throw new TimeoutException("Arayüz işlemi 60 saniyede tamamlanmadı.");
+                throw new TimeoutException("Arayüz işlemi 110 saniyede tamamlanmadı.");
             }
         }
     }

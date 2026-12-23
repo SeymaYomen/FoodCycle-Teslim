@@ -95,7 +95,7 @@ Veri tabanı `%LOCALAPPDATA%\FoodCycle\foodcycle.db` konumundadır. Diğer seçe
 dotnet test FoodCycle.slnx
 ```
 
-Son doğrulama (23.12.2026): bu kopyanın kaynağıyla tam derleme 0 hata, 1 uyarı (DX1000); 3007 testin tamamı geçti (`FoodCycle.Tests` 2882, `FoodCycle.UI.Tests` 125). Test grupları aynı anda çalıştırıldığında arayüz testleri aralıklı olarak zaman aşımına uğrayabilir: bir çalıştırmada üç test (DevExpress deneme lisansının "About DevExpress" penceresi açıkken), bir diğerinde bir uzun senaryo testi süre sınırını aşmış, ilgili gruplar yinelendiğinde geçmiştir. Ayrıntılı kabul durumu: `docs/KABUL_MATRISI.md`.
+Son doğrulama (23.12.2026): Release derlemesi 0 hata, 1 uyarı (DX1000); 3042 testin tamamı geçti (`FoodCycle.Tests` 2882, `FoodCycle.UI.Tests` 160). Üç test grubu aynı anda çalıştırıldığında iki uzun senaryo testi önce 60 saniyelik bekleme sınırını aştı; sınır 110 saniyeye çıkarıldıktan sonra aynı yük altında hepsi geçti. DevExpress deneme lisansının "About DevExpress" penceresi açık kalırsa arayüz testleri aralıklı olarak takılabilir; bu durumda ilgili grup yeniden çalıştırılır.
 
 ## Belgeler
 
@@ -119,8 +119,9 @@ Belgelerde geçen commit kısaltmaları ve dal adları, bu kopyada bulunmayan ge
 - **R-11:** Fiziksel teslim alma sisteme girilmeden rezervasyon süresi (24 saat) dolarsa tahsis "Süresi doldu" olabilir ve aynı miktar yeniden önerilebilir. Uygulama yerel akademik demo içindir; gerçek saha kullanımına hazır değildir.
 - Hesapları yalnızca Admin oluşturur; parola değiştirme veya sıfırlama işlevi yoktur (DD-49).
 - Aktif yöneticisi kalmamış veri tabanı için kurtarma aracı yoktur; yedekten geri yükleme yapılır (`docs/DATABASE.md` §8).
-- Raporların dışa aktarımı ve yazdırılması yoktur (DD-50).
-- Arayüz insan tarafından fare ve klavyeyle uçtan uca denetlenmemiştir; denetim listesi (G-01…G-36) `docs/KULLANIM_KILAVUZU.md` §6'dadır.
+- Raporlar PDF olarak kaydedilir (DD-55); yazdırma ve Excel çıktısı yoktur.
+- Kurulum paketi (setup.exe) yoktur: DevExpress deneme sözleşmesi (§1.4) deneme sürümüyle uygulama oluşturulmasına ve dağıtılmasına izin vermez (`docs/TESLIM.md` §4).
+- Arayüz insan tarafından fare ve klavyeyle uçtan uca denetlenmemiştir; denetim listesi (G-01…G-37) `docs/KULLANIM_KILAVUZU.md` §6'dadır.
 - DevExpress deneme lisansı süreyle sınırlıdır ve bu lisansla üretilen derleme çıktısı yeniden dağıtılamaz; teslim yalnızca kaynak koddur (`docs/TESLIM.md` §4).
 - Veri tabanı dosyasının ağ sürücüsünde tutulması ve birden çok uygulama sürecinden aynı anda kullanılması sınanmamıştır (`docs/DATABASE.md` §7).
 - Saklama koşulu ve raf ömrü bağışçı beyanıdır; yazılım gıda güvenliğini doğrulamaz.

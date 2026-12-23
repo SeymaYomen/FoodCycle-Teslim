@@ -42,7 +42,7 @@ internal sealed class NeedRequestsModule : GridModule<NeedRow>
         {
             new("Ürün", $"{row.ProductName} ({row.Category})"),
             new("İstenen", $"{row.Requested:#,##0.###} {row.Unit}"),
-            new("Öncelik ve son tarih", $"{row.Priority} · {row.RequiredBy.ToString(TimeDisplay.DateTimeFormat)}"),
+            new("Öncelik ve gerekli tarih", $"{row.Priority} · {row.RequiredBy.ToString(TimeDisplay.DateTimeFormat)}"),
             new("Kabul edilen saklama", row.Storage),
             new("Onaylı teslim · başarısız teslim", $"{row.Delivered:#,##0.###} · {row.DeliveryFailed:#,##0.###} {row.Unit}"),
             new("Karşılanmamış · rezerve · açık kapasite", $"{row.Unmet:#,##0.###} · {row.Active:#,##0.###} · {row.OpenCapacity:#,##0.###} {row.Unit}"),

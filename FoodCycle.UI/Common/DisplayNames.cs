@@ -1,4 +1,5 @@
 using FoodCycle.Business.Accounting;
+using FoodCycle.Business.Auditing;
 using FoodCycle.Entities.Allocations;
 using FoodCycle.Entities.Food;
 using FoodCycle.Entities.Requests;
@@ -82,6 +83,38 @@ internal static class DisplayNames
         DonationDisplayStatus.Completed => "Tamamlandı",
         DonationDisplayStatus.Closed => "Kapandı",
         _ => value.ToString()
+    };
+
+    /// <summary>Denetim kaydındaki sabit eylem adının Türkçe karşılığı; kayıtta saklanan değer değişmez.</summary>
+    public static string AuditAction(string value) => value switch
+    {
+        AuditActions.Create => "Oluşturma",
+        AuditActions.Propose => "Öneri",
+        AuditActions.Accept => "Kabul",
+        AuditActions.Reject => "Ret",
+        AuditActions.Assign => "Görev üstlenme",
+        AuditActions.PickUp => "Teslim alma",
+        AuditActions.DropOff => "Teslim bırakma",
+        AuditActions.Confirm => "Teslim onayı",
+        AuditActions.Cancel => "İptal",
+        AuditActions.Expire => "Süre dolumu",
+        AuditActions.CloseFailedDelivery => "Başarısız teslimatı kapatma",
+        AuditActions.ReportDeliveryProblem => "Teslimat sorunu kaydı",
+        AuditActions.CloseNeedRequest => "Talep kapanışı",
+        AuditActions.Activate => "Etkinleştirme",
+        AuditActions.Deactivate => "Pasifleştirme",
+        _ => value
+    };
+
+    /// <summary>Denetim kaydındaki sabit kayıt türü adının Türkçe karşılığı.</summary>
+    public static string AuditEntity(string value) => value switch
+    {
+        AuditEntityTypes.User => "Kullanıcı",
+        AuditEntityTypes.Donation => "Bağış",
+        AuditEntityTypes.NeedRequest => "İhtiyaç talebi",
+        AuditEntityTypes.Allocation => "Tahsis",
+        AuditEntityTypes.Delivery => "Teslimat",
+        _ => value
     };
 
     /// <summary>Bir enum'un bütün değerlerini Türkçe adlarıyla döndürür (seçim kutuları için).</summary>
