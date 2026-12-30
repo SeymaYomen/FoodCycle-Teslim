@@ -101,6 +101,7 @@ Son doğrulama (23.12.2026): Release derlemesi 0 hata, 1 uyarı (DX1000); 3042 t
 
 | Belge | İçerik |
 |---|---|
+| [Proje raporu (PDF)](docs/FoodCycle_NTP_Raporu_v9_GitHub.pdf) | Dersin proje raporu, v9 |
 | `docs/PROJECT_BASELINE.md` | Kapsam, iş kuralları (BR), fazlar |
 | `docs/SRS.md` | Gereksinimler (FR, NFR) ve kabul testi tanımları (AT) |
 | `docs/use-cases.md` | Kullanım senaryoları |
